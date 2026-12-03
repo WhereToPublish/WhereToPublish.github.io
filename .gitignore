@@ -8,6 +8,7 @@ logs
 zenodo
 node_modules/
 WhereToPublish.github.io.wiki/
+WhereToReview.github.io/
 journal-metadata-enrichment/
 .github/*.md
 TODO.md

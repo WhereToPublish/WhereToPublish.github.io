@@ -296,7 +296,24 @@ function parseCSV(csvText) {
     };
 }
 
+// WhereToReview redirect: when this page is reached through WhereToReview.github.io
+// (?from=wheretoreview), hand off to CSS to animate the title from "Where to Publish?"
+// to "Where to Review?" (see .wtr-redirect in css/styles.css).
+const REDIRECTED_FROM_REVIEW_TITLE = 'Where to Review?';
+
+function animateTitleFromRedirect() {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('from') !== 'wheretoreview') return;
+
+    const h1 = document.querySelector('h1');
+    if (!h1) return;
+    h1.dataset.alt = REDIRECTED_FROM_REVIEW_TITLE;
+    h1.classList.add('wtr-redirect');
+    document.title = REDIRECTED_FROM_REVIEW_TITLE;
+}
+
 $(document).ready(function () {
+    animateTitleFromRedirect();
     const CONTRIBUTION_FORM_URL = 'https://github.com/WhereToPublish/WhereToPublish.github.io/wiki/4.-Contributing';
     const ABOUT_URL = 'https://github.com/WhereToPublish/WhereToPublish.github.io/wiki/1.-About';
     const ALL_FIELDS_SOURCE = 'data/all_biology.csv';

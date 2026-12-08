@@ -45,8 +45,8 @@ def extract_journal_order(rows: list[list[str]]) -> list[str]:
 def download_country_formatting(service) -> None:
     """Download publisher\u2192country mappings from the 'variables' tab and save to config/country_formatting.json.
 
-    Reads three publisher groups from the variables tab:
-      - "main Predatory For-profit Publishers"         + the column immediately to its right
+    Reads four publisher groups from the variables tab:
+      - "main Filtered-out Publishers"       + the column immediately to its right
       - "main For-profit Publishers"         + the column immediately to its right
       - "main University Press Publishers"   + the column immediately to its right
       - "main non-profit Publishers"         + the column immediately to its right
@@ -55,7 +55,7 @@ def download_country_formatting(service) -> None:
     "Publisher Country" header appears multiple times in the same row.
 
     Saves a nested JSON:
-        {"for_profit": {...}, "university_press": {...}, "non_profit": {...}}
+        {"for_profit": {...}, "filtered_out_publishers": {...}, "university_press": {...}, "non_profit": {...}}
 
     Args:
         service: Authenticated Sheets API service (from sheets_client.get_sheets_service).
@@ -88,7 +88,7 @@ def download_country_formatting(service) -> None:
         return result
 
     for_profit = build_dict_publishers("main For-profit Publishers")
-    predatory_for_profit = build_dict_publishers("main Predatory For-profit Publishers")
+    filtered_out = build_dict_publishers("main Filtered-out Publishers")
     university_press = build_dict_publishers("main University Press Publishers")
     non_profit = build_dict_publishers("main non-profit Publishers")
 
@@ -98,7 +98,7 @@ def download_country_formatting(service) -> None:
 
     country_data = {
         "for_profit": for_profit,
-        "predatory_for_profit": predatory_for_profit,
+        "filtered_out_publishers": filtered_out,
         "university_press": university_press,
         "non_profit": non_profit,
     }
@@ -106,10 +106,10 @@ def download_country_formatting(service) -> None:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     out_path = CONFIG_DIR / "country_formatting.json"
     out_path.write_text(json.dumps(country_data, ensure_ascii=False, indent=2), encoding="utf-8")
-    total = len(for_profit) + len(predatory_for_profit) + len(university_press) + len(non_profit)
+    total = len(for_profit) + len(filtered_out) + len(university_press) + len(non_profit)
     print(
         f"  Saved {total} publisher\u2192country entries to {out_path} "
-        f"({len(for_profit)} for-profit, {len(predatory_for_profit)} predatory for-profit, {len(university_press)} university press, {len(non_profit)} non-profit)"
+        f"({len(for_profit)} for-profit, {len(filtered_out)} filtered-out, {len(university_press)} university press, {len(non_profit)} non-profit)"
     )
 
     # Remove temp raw CSV

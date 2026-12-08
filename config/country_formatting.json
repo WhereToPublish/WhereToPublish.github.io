@@ -38,7 +38,7 @@
     "Wolters Kluwer (Akadémiai Kiadó Journals)": "Netherlands / Hungary",
     "World Scientific Publishing": "Singapore"
   },
-  "predatory_for_profit": {
+  "filtered_out_publishers": {
     "MDPI": "Switzerland",
     "Frontiers Media SA": "Switzerland"
   },

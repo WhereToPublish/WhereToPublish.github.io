@@ -780,7 +780,7 @@ $(document).ready(function () {
                         const $footerCell = $(row).find('td');
                         const contributeLink = '<a href="' + CONTRIBUTION_FORM_URL + '" target="_blank" rel="noopener noreferrer">contribute to the database</a>';
                         const aboutLink = '<a href="' + ABOUT_URL + '" target="_blank" rel="noopener noreferrer">read more</a>';
-                        const contributeMsg = 'The database includes journals in life sciences and aims to exclude predatory journals (' + aboutLink + ').<br> ↪ If you think a journal is missing, please ' + contributeLink + '.';
+                        const contributeMsg = 'The database includes journals in life sciences and excludes journals from publishers on its filtered-out list (' + aboutLink + ').<br> ↪ If you think a journal is missing, please ' + contributeLink + '.';
                         $footerCell.css('text-align', 'center');
                         if (!isAllFields) {
                             const currentMsg = 'You currently have the &quot;' + currentDatasetLabel + '&quot; dataset loaded. '

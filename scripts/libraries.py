@@ -36,6 +36,11 @@ FINAL_COLUMNS: list[str] = [
 
 COUNTRY_FORMATTING_PATH = Path("config/country_formatting.json")
 
+# Publisher type label assigned to journals from filtered-out publishers
+# (the 'filtered_out_publishers' group in config/country_formatting.json).
+# Such journals are excluded from the published website data.
+FILTERED_OUT_PUBLISHER_TYPE = "Filtered out"
+
 # Columns holding decimal numbers (floats), possibly written with a decimal comma
 DECIMAL_COLUMNS = [
     "Scimago Rank",
@@ -454,12 +459,12 @@ def normalize_publisher(name: str) -> str:
 def load_country_formatting() -> dict[str, dict[str, str]]:
     """Load publisher→country mappings from config/country_formatting.json.
 
-    Returns a nested dict with keys 'for_profit', 'university_press', 'non_profit',
-    each mapping publisher name → country string.
+    Returns a nested dict with keys 'for_profit', 'filtered_out_publishers',
+    'university_press', 'non_profit', each mapping publisher name → country string.
     """
     with open(COUNTRY_FORMATTING_PATH, encoding="utf-8") as f:
         data = json.load(f)
-    expected_keys = {"for_profit", "predatory_for_profit", "university_press", "non_profit"}
+    expected_keys = {"for_profit", "filtered_out_publishers", "university_press", "non_profit"}
     assert isinstance(data, dict) and expected_keys.issubset(
         data.keys()), f"Expected keys {expected_keys} in {COUNTRY_FORMATTING_PATH}, got {list(data.keys())}"
     for key in data:
@@ -477,8 +482,8 @@ def build_publisher_type_map() -> dict[str, str]:
     result: dict[str, str] = {}
     for publisher in formatting["for_profit"].keys():
         result[normalize_publisher(publisher)] = "For-profit"
-    for publisher in formatting.get("predatory_for_profit", {}).keys():
-        result[normalize_publisher(publisher)] = "Predatory For-profit"
+    for publisher in formatting.get("filtered_out_publishers", {}).keys():
+        result[normalize_publisher(publisher)] = FILTERED_OUT_PUBLISHER_TYPE
     for publisher in formatting.get("non_profit", {}).keys():
         result[normalize_publisher(publisher)] = "Non-profit"
     for publisher in formatting.get("university_press", {}).keys():
@@ -671,7 +676,7 @@ def infer_institution_type(df: pl.DataFrame) -> pl.DataFrame:
 def format_publisher_type(name: str) -> str:
     """Normalize publisher type values.
     "for-profit" -> "For-profit"
-    "predatory for-profit" -> "Predatory For-profit"
+    "filtered out" -> "Filtered out"
     "university press" -> "University Press"
     "non-profit" -> "Non-profit"
     """
@@ -682,8 +687,9 @@ def format_publisher_type(name: str) -> str:
         "for-profit": "For-profit",
         "for profit": "For-profit",
         "forprofit": "For-profit",
-        "predatory for-profit": "Predatory For-profit",
-        "predatory for profit": "Predatory For-profit",
+        "filtered out": FILTERED_OUT_PUBLISHER_TYPE,
+        "filtered-out": FILTERED_OUT_PUBLISHER_TYPE,
+        "filtered_out": FILTERED_OUT_PUBLISHER_TYPE,
         "university press": "University Press",
         "university_press": "University Press",
         "non-profit": "Non-profit",
@@ -710,7 +716,7 @@ def infer_publisher_type_from_publisher(df: pl.DataFrame) -> pl.DataFrame:
 
     Publisher name sets are loaded from config/country_formatting.json:
       - 'for_profit' keys  → 'For-profit'
-      - 'predatory_for_profit' keys → 'Predatory For-profit'
+      - 'filtered_out_publishers' keys → 'Filtered out'
       - 'university_press' keys → 'University Press'
       - 'non_profit' keys  → 'Non-profit'
 
@@ -721,7 +727,7 @@ def infer_publisher_type_from_publisher(df: pl.DataFrame) -> pl.DataFrame:
     for_profit_pubs = set(formatting["for_profit"].keys())
     university_press_pubs = set(formatting.get("university_press", {}).keys())
     non_profit_pubs = set(formatting.get("non_profit", {}).keys())
-    predatory_for_profit_pubs = set(formatting.get("predatory_for_profit", {}).keys())
+    filtered_out_pubs = set(formatting.get("filtered_out_publishers", {}).keys())
 
     pub = pl.col("Publisher").cast(pl.Utf8)
     empty_pubtype = pl.col("Publisher type").is_null() | (
@@ -735,10 +741,10 @@ def infer_publisher_type_from_publisher(df: pl.DataFrame) -> pl.DataFrame:
         .then(pl.lit("University Press"))
         .when(empty_pubtype & pub.is_in(non_profit_pubs))
         .then(pl.lit("Non-profit"))
-        .when(pub.is_in(predatory_for_profit_pubs) & contains_society_run)
-        .then(pl.lit("Predatory For-profit Society-Run"))
-        .when(pub.is_in(predatory_for_profit_pubs) & ~contains_society_run)
-        .then(pl.lit("Predatory For-profit"))
+        .when(pub.is_in(filtered_out_pubs) & contains_society_run)
+        .then(pl.lit(f"{FILTERED_OUT_PUBLISHER_TYPE} Society-Run"))
+        .when(pub.is_in(filtered_out_pubs) & ~contains_society_run)
+        .then(pl.lit(FILTERED_OUT_PUBLISHER_TYPE))
         .when(empty_pubtype & pub.str.contains(r"University Press"))
         .then(pl.lit("University Press"))
         .otherwise(pl.col("Publisher type"))
@@ -907,8 +913,8 @@ def normalize_publisher_type(name: str) -> str:
         return "For-profit associated with a society"
     elif "for-profit" in s and "associated" in s:
         return name.strip()
-    elif "predatory" in s and "for-profit" in s:
-        return "Predatory For-profit"
+    elif "filtered" in s and "out" in s:
+        return FILTERED_OUT_PUBLISHER_TYPE
     elif "for-profit" in s:
         return "For-profit"
     elif "university press" in s and "society" in s:

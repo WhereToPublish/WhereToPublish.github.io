@@ -58,8 +58,12 @@ def ensure_columns_and_order(df: pl.DataFrame) -> pl.DataFrame:
     return df
 
 
-def drop_empty_and_predatory_journals(df: pl.DataFrame, source_name: str) -> pl.DataFrame:
-    """Drop rows where Journal is null or empty after trimming."""
+def drop_empty_and_filtered_out_journals(df: pl.DataFrame, source_name: str) -> pl.DataFrame:
+    """Drop rows where Journal is null or empty after trimming, and rows from
+    filtered-out publishers: either their Publisher type is 'Filtered out', or
+    their (normalized) Publisher is listed in the 'filtered_out_publishers'
+    group of config/country_formatting.json — the latter also catches rows
+    whose Publisher type cell still carries a legacy label."""
     before = df.height
     df = df.with_columns(Journal=pl.col("Journal").cast(pl.Utf8).str.strip_chars())
     df = df.filter(pl.col("Journal").is_not_null() & (pl.col("Journal") != ""))
@@ -67,11 +71,16 @@ def drop_empty_and_predatory_journals(df: pl.DataFrame, source_name: str) -> pl.
     removed = before - after_empty
     if removed > 0:
         print(f"Info: removed {removed} row(s) with empty Journal in {source_name}.")
-    df = df.filter(~pl.col("Publisher type").cast(pl.Utf8).str.contains("Predatory", literal=True))
-    after_predatory = df.height
-    predatory_removed = after_empty - after_predatory
-    if predatory_removed > 0:
-        print(f"Info: removed {predatory_removed} row(s) with Predatory publisher in {source_name}.")
+    filtered_out_pubs = {normalize_publisher(p) for p in load_country_formatting().get("filtered_out_publishers", {})}
+    is_filtered_out = (
+        pl.col("Publisher type").cast(pl.Utf8).str.contains(FILTERED_OUT_PUBLISHER_TYPE, literal=True)
+        | pl.col("Publisher").map_elements(normalize_publisher, return_dtype=pl.Utf8).is_in(list(filtered_out_pubs))
+    )
+    df = df.filter(~is_filtered_out)
+    after_filtered_out = df.height
+    filtered_out_removed = after_empty - after_filtered_out
+    if filtered_out_removed > 0:
+        print(f"Info: removed {filtered_out_removed} row(s) from filtered-out publishers in {source_name}.")
     return df
 
 
@@ -212,7 +221,7 @@ def merge_duplicates(entries: list[dict], all_columns: list[str], concat_fields:
             if conflict:
                 conflicts.append(conflict)
 
-    # For any remaining columns, keep the first non-null entry
+    # APC year is derived from the selected APC
     if "APC year" in all_columns:
         merged["APC year"] = year_of_selected_apc(entries, merged.get("APC Euros"))
 
@@ -353,7 +362,7 @@ def main():
         print(f"Processing file: {csv_path}")
         df = load_csv(csv_path)
         # Drop rows with empty/null Journal
-        df = drop_empty_and_predatory_journals(df, os.path.basename(csv_path))
+        df = drop_empty_and_filtered_out_journals(df, os.path.basename(csv_path))
         df = project_to_final_string_schema(df)
 
         # Backfill Field
@@ -417,7 +426,7 @@ def main():
                 set(formatting["for_profit"].keys())
                 | set(formatting.get("university_press", {}).keys())
                 | set(formatting.get("non_profit", {}).keys())
-                | set(formatting.get("predatory_for_profit", {}).keys())
+                | set(formatting.get("filtered_out_publishers", {}).keys())
         )
         missing_pub_df = (
             all_df.filter(

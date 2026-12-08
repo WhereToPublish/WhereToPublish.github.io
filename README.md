@@ -40,6 +40,8 @@ An interactive database of for-profit and non-profit scientific journals in biol
 ├── apps_script/            # Google Apps Script applying approved review-tab rows
 ├── config/                 # Configuration and lookup caches
 │   ├── country_formatting.json   # Publisher→country mapping from the 'variables' Google Sheet tab
+│   │                               #   (columns: "main For-profit Publishers", "main Filtered-out Publishers",
+│   │                               #    "main University Press Publishers", "main non-profit Publishers" + country column)
 │   └── ISSN_type.csv             # ISSN type cache (print/electronic/linking) — built by Scimago_ISSN_type.py
 ├── data/                   # Processed CSV files (used by website)
 ├── data_extracted/         # Raw CSV files from Google Sheets
@@ -148,6 +150,9 @@ The data is updated manually: a maintainer starts the *Extract Data* GitHub Acti
 
 ```bash
 # 1. Download raw data from Google Sheets (via Sheets API)
+#    Also reads the 'variables' tab into config/country_formatting.json; the
+#    filtered-out publisher group is read from the "main Filtered-out Publishers"
+#    column (stored under the "filtered_out_publishers" JSON key).
 python3 scripts/download_sheets.py
 
 # 2. Enrich with external sources (Scimago, OpenAPC, DOAJ, Dataverse)
@@ -185,6 +190,10 @@ python3 scripts/download_sheets.py
 python3 scripts/update_extracted.py
 
 # 3. Process, clean, and deduplicate
+#    Rows from filtered-out publishers are excluded from the published data/ CSVs:
+#    a row is dropped when its Publisher type is 'Filtered out' or when its publisher
+#    is listed in the 'filtered_out_publishers' group of config/country_formatting.json
+#    (the latter also catches rows whose Publisher type cell still carries a legacy label).
 #    Also generates logs/missing_publisher_in_configs.csv — journals whose publisher
 #    is not found in config/country_formatting.json after normalization.
 #    Report columns: journal, publisher, country, publisher_type

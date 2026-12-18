@@ -746,7 +746,7 @@ def write_target_cell(row: dict, target_row: int, field: str, tab_name: str) -> 
     """
     row["data_tab"] = tab_name
     row["target_row"] = str(target_row)
-    row["target_col"] = str(FINAL_COLUMNS.index(field) + 1)
+    row["target_col"] = str(final_column_number(field))
 
 
 def compute_disagreements(enriched_df: pl.DataFrame, type_map: dict[str, str], tab_name: str) -> list[dict]:

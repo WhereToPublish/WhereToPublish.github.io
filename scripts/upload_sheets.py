@@ -27,6 +27,9 @@ Safety checks for enriched field uploads (all hard failures — upload aborted i
   2. Each CSV must have at least MIN_DATA_ROWS data rows.
   3. Each CSV row count must exactly match the original row count recorded at download time.
   4. The Journal column order must exactly match the order recorded at download time.
+  5. Each CSV's columns must match FINAL_COLUMNS, and the live tab's header row
+     must match FINAL_COLUMNS as well (guards against manual sheet layout changes
+     such as adding/removing a column). All tabs are validated before any write.
 
 Usage:
     python3 scripts/upload_sheets.py [--credentials PATH]
@@ -142,17 +145,6 @@ def reorder_columns(rows: list[list[str]], column_order: list[str]) -> list[list
     return result
 
 
-def read_journal_order(rows: list[list[str]]) -> list[str]:
-    """Return the ordered list of Journal values from CSV rows (header excluded).
-
-    Locates the Journal column by name in the header row.
-    """
-    header = rows[0]
-    assert "Journal" in header, f"'Journal' column not found in CSV header: {header}"
-    journal_idx = header.index("Journal")
-    return [row[journal_idx].strip() if len(row) > journal_idx else "" for row in rows[1:]]
-
-
 def validate_before_upload(slug: str, rows: list[list[str]], meta: dict) -> None:
     """Assert that the enriched CSV is safe to upload to Google Sheets.
 
@@ -180,7 +172,7 @@ def validate_before_upload(slug: str, rows: list[list[str]], meta: dict) -> None
         "Upload aborted to avoid breaking sheet formatting."
     )
 
-    current_order = read_journal_order(rows)
+    current_order = sheets_client.extract_journal_order(rows)
     if current_order != original_order:
         first_div = next(
             (i for i, (o, c) in enumerate(zip(original_order, current_order)) if o != c),
@@ -192,6 +184,35 @@ def validate_before_upload(slug: str, rows: list[list[str]], meta: dict) -> None
             f"  First divergence at row {first_div + 1}: "
             f"original={original_order[first_div]!r}, current={current_order[first_div]!r}"
         )
+
+
+def assert_header_matches_final_columns(tab_name: str, header: list[str]) -> None:
+    """Assert that a tab's header row matches the expected FINAL_COLUMNS layout.
+
+    The upload writes values starting at A1, so a layout mismatch (e.g. a column
+    added or removed manually in the sheet) would shift every column and corrupt
+    the tab. Only the first len(FINAL_COLUMNS) cells are compared: extra trailing
+    columns are never written and are therefore harmless. Cells are stripped and
+    trailing empty cells ignored (the API omits them).
+
+    Args:
+        tab_name: Exact name of the tab (for the error message).
+        header: Raw header-row cell values read from the tab.
+    """
+    cells = [str(c).strip() for c in header][: len(FINAL_COLUMNS)]
+    cells += [""] * (len(FINAL_COLUMNS) - len(cells))
+    assert cells == FINAL_COLUMNS, (
+        f"Tab '{tab_name}' header {cells} does not match the expected columns {FINAL_COLUMNS}. "
+        "Upload aborted to avoid shifting columns in the sheet. "
+        "If the sheet layout was changed manually, re-run download_sheets.py "
+        "and the full pipeline before uploading."
+    )
+
+
+def validate_sheet_header(service, tab_name: str) -> None:
+    """Read the live tab's header row and assert it matches FINAL_COLUMNS."""
+    header = sheets_client.read_header_row(service, sheets_client.SPREADSHEET_ID, tab_name)
+    assert_header_matches_final_columns(tab_name, header)
 
 
 def upload_rows_to_sheet(service, rows: list[list], tab_name: str, spreadsheet_id: str = sheets_client.SPREADSHEET_ID, ) -> int:
@@ -294,8 +315,13 @@ def upload_all_fields(service, metadata: dict) -> None:
 
     Updates values in-place; existing cell formatting, data-validation rules,
     and dropdown menus in each tab are preserved.
+
+    All safety checks (CSV row integrity against the download metadata, CSV
+    column layout, and the live tab header layout) run for every tab before
+    any write, so a failure on any tab aborts the whole upload.
     """
-    print(f"Uploading enriched data for {len(sheets_client.SHEET_TAB_NAMES)} fields ...")
+    print(f"Validating enriched data for {len(sheets_client.SHEET_TAB_NAMES)} fields ...")
+    pending: list[tuple[list[list[str]], str]] = []
     for slug, tab_name in sheets_client.SHEET_TAB_NAMES.items():
         csv_path = INPUT_DIR / f"{slug}.csv"
         assert csv_path.exists(), (
@@ -314,9 +340,13 @@ def upload_all_fields(service, metadata: dict) -> None:
             f"[{slug}] CSV columns {rows[0]} do not match the expected sheet columns {FINAL_COLUMNS}. "
             "Upload aborted to avoid shifting columns in the sheet."
         )
-        print(f"  [{slug}] → '{tab_name}' ...")
-        n_rows = upload_rows_to_sheet(service, reordered, tab_name)
-        print(f"    {n_rows} data rows uploaded.")
+        validate_sheet_header(service, tab_name)
+        pending.append((reordered, tab_name))
+        print(f"  [{slug}] → '{tab_name}' validated.")
+
+    print(f"\nUploading {len(pending)} validated field tabs ...")
+    for reordered, tab_name in pending:
+        upload_rows_to_sheet(service, reordered, tab_name)
 
     print(f"\nAll {len(sheets_client.SHEET_TAB_NAMES)} fields uploaded successfully.")
 

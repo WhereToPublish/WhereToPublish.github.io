@@ -30,7 +30,7 @@ import csv
 from pathlib import Path
 from typing import Any
 
-from libraries import FINAL_COLUMNS, norm_name
+from libraries import FINAL_COLUMNS, final_column_number, norm_name
 import sheets_client
 
 # --------------------------------------------------------------------------
@@ -205,7 +205,7 @@ def locate_journal_cell(data_extracted_dir: Path, journal: str, field: str) -> d
     return {
         "data_tab": tab,
         "target_row": str(sheet_row),
-        "target_col": str(FINAL_COLUMNS.index(field) + 1),
+        "target_col": str(final_column_number(field)),
     }
 
 

@@ -5,9 +5,10 @@ import unicodedata
 import gzip
 from pathlib import Path
 
-# Expected columns and their final order
+# Expected columns and their final order (mirroring the Google Sheets field tabs).
+# The former leading "Journal's MAIN field" column was removed from every tab:
+# it was constant per tab and thus redundant with the tab name.
 FINAL_COLUMNS: list[str] = [
-    "Journal's MAIN field",
     "Field",
     "Journal",
     "Website",
@@ -46,6 +47,14 @@ DECIMAL_COLUMNS = [
     "Scimago Rank",
     "Impact Factor (IF)",
 ]
+
+
+def final_column_number(field: str) -> int:
+    """Return the 1-based column number of *field* in the sheet layout (FINAL_COLUMNS).
+
+    Used for the target_col of review rows; raises ValueError for unknown fields.
+    """
+    return FINAL_COLUMNS.index(field) + 1
 
 
 def ensure_columns(df: pl.DataFrame) -> pl.DataFrame:

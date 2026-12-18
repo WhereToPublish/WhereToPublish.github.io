@@ -137,6 +137,39 @@ def read_csv_as_rows(csv_path: Path) -> list[list[str]]:
     return rows
 
 
+def extract_journal_order(rows: list[list[str]]) -> list[str]:
+    """Return the ordered list of Journal values from sheet/CSV rows (header excluded).
+
+    The Journal column is located by name so column position changes are handled
+    automatically. Rows without a Journal value are recorded as an empty string.
+
+    Args:
+        rows: All rows including the header row at index 0.
+
+    Returns:
+        Ordered list of Journal cell values (data rows only).
+    """
+    header = rows[0]
+    assert "Journal" in header, f"'Journal' column not found in header: {header}"
+    journal_idx = header.index("Journal")
+    return [row[journal_idx].strip() if len(row) > journal_idx else "" for row in rows[1:]]
+
+
+def read_header_row(service: Any, spreadsheet_id: str, tab_name: str) -> list[str]:
+    """Read the header row (row 1) of a tab via the Sheets API.
+
+    Returns the raw cell values; trailing empty cells are omitted by the API.
+    """
+    result = (
+        service.spreadsheets()
+        .values()
+        .get(spreadsheetId=spreadsheet_id, range=f"'{tab_name}'!1:1")
+        .execute()
+    )
+    values: list[list[str]] = result.get("values", [])
+    return values[0] if values else []
+
+
 def get_sheet_properties(service: Any, spreadsheet_id: str, tab_name: str) -> dict[str, int]:
     """Return basic properties for *tab_name*: sheetId, rowCount, and columnCount."""
     spreadsheet_meta = service.spreadsheets().get(spreadsheetId=spreadsheet_id).execute()
